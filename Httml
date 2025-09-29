@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Подземелье — мини-RPG</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#071025; --bg2:#0b2c4a; --card: rgba(255,255,255,0.04);
+    --accent:#ffb86b; --danger:#ff6b6b; --good:#7ef0a6;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter,system-ui,Arial; min-height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    background: radial-gradient(800px 400px at 10% 10%, rgba(124,92,255,0.06), transparent 10%),
+                linear-gradient(180deg,var(--bg1),var(--bg2));
+    color:#eaf6ff;
+    padding:20px;
+  }
+
+  .wrap{width:min(1100px,98%); display:grid; grid-template-columns: 1fr 360px; gap:18px;}
+  .panel{
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+    border-radius:14px; padding:20px; border:1px solid rgba(255,255,255,0.04);
+    box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+  }
+
+  /* main area */
+  .game-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .title{font-weight:800;font-size:20px}
+  .sub{opacity:0.85;font-size:13px}
+
+  .arena{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));
+         border-radius:12px;padding:18px; display:flex; gap:18px; align-items:center;}
+  .hero, .monster{flex:1; text-align:center; position:relative;}
+  .stat{margin-top:10px;font-size:14px}
+  .bar{height:14px;background:rgba(255,255,255,0.06);border-radius:8px;overflow:hidden;margin-top:8px}
+  .bar > i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#10b981); width:100%}
+  .bar.mana > i{background:linear-gradient(90deg,#60a5fa,#3b82f6)}
+  .monster .bar > i{background:linear-gradient(90deg,#fb7185,#ef4444)}
+  .big-num{font-size:18px;font-weight:700;margin-top:8px}
+
+  .actions{display:flex; gap:10px; margin-top:12px; justify-content:center}
+  .btn{padding:10px 16px;border-radius:10px;border:none;font-weight:800;cursor:pointer;background:linear-gradient(90deg,#7c5cff,#06b6d4);color:white}
+  .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+  .btn.small{padding:6px 10px;font-weight:700}
+
+  .log{margin-top:12px;background:rgba(0,0,0,0.06);padding:10px;border-radius:10px;height:120px;overflow:auto;font-size:13px}
+
+  /* sidebar */
+  .shop h3, .stats h3{margin:0 0 8px 0}
+  .shop .item{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.02)}
+  .shop .meta{font-size:13px;opacity:0.9}
+  .coins{font-weight:800;color:var(--accent)}
+  .small-muted{font-size:13px;opacity:0.85}
+
+  /* particles and hit animation */
+  .shake{animation:shake .18s ease;}
+  @keyframes shake{0%{transform:translateX(0)}25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-4px)}100%{transform:translateX(0)}}
+  .hit-particle{position:absolute;border-radius:50%;opacity:0.95;pointer-events:none}
+
+  /* modal */
+  .modal{position:fixed;left:0;top:0;width:100%;height:100%;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);z-index:9999}
+  .modal .box{background:#0f1724;padding:20px;border-radius:12px;border:1px solid rgba(255,255,255,0.04);min-width:280px}
+
+  /* responsive */
+  @media (max-width:920px){
+    .wrap{grid-template-columns:1fr;align-items:center}
+    .arena{flex-direction:column}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <main class="panel">
+    <div class="game-header">
+      <div>
+        <div class="title">Подземелье</div>
+        <div class="sub">Бей монстров, собирай золото и улучшай героя</div>
+      </div>
+      <div class="small-muted">Уровень подземелья: <span id="floor">1</span></div>
+    </div>
+
+    <div class="arena" id="arena">
+      <div class="hero" id="heroBox">
+        <div style="font-weight:800">Герой</div>
+        <div class="big-num" id="heroHPText">HP: 20 / 20</div>
+        <div class="bar" style="margin-top:6px"><i id="heroHP" style="width:100%"></i></div>
+        <div class="stat">Урон: <span id="heroDmg">3</span> · Золото: <span id="gold" class="coins">0</span></div>
+        <div style="margin-top:10px" id="heroActions">
+          <button class="btn" id="attackBtn">Атаковать</button>
+          <button class="btn secondary small" id="healBtn">Зелье (10 золота)</button>
+        </div>
+      </div>
+
+      <div class="monster" id="monsterBox">
+        <div style="font-weight:800" id="monsterName">Слизь</div>
+        <div class="big-num" id="monsterHPText">HP: 10 / 10</div>
+        <div class="bar"><i id="monsterHP" style="width:100%"></i></div>
+        <div class="stat">Урон: <span id="monsterDmg">1</span></div>
+        <div style="margin-top:10px"><button class="btn secondary" id="fleeBtn">Сбежать (сдавать уровень)</button></div>
+      </div>
+    </div>
+
+    <div class="actions" style="justify-content:space-between; margin-top:14px">
+      <div>
+        <button class="btn small" id="nextBtn">Следующий монстр</button>
+        <button class="btn small secondary" id="autoBtn">Авто-удар: <span id="autoLabel">OFF</span></button>
+      </div>
+      <div class="small-muted">Лучший рекорд: <span id="bestFloor">0</span></div>
+    </div>
+
+    <div class="log" id="log"></div>
+  </main>
+
+  <aside class="panel">
+    <div class="shop">
+      <h3>Магазин</h3>
+      <div class="item">
+        <div>
+          <div style="font-weight:700">Меч (+2 урон)</div>
+          <div class="meta small-muted">Стоимость: 25 золота</div>
+        </div>
+        <div><button class="btn small" id="buySword">Купить</button></div>
+      </div>
+
+      <div class="item">
+        <div>
+          <div style="font-weight:700">Броня (+10 HP)</div>
+          <div class="meta small-muted">Стоимость: 30 золота</div>
+        </div>
+        <div><button class="btn small" id="buyArmor">Купить</button></div>
+      </div>
+
+      <div class="item">
+        <div>
+          <div style="font-weight:700">Авто-удар (пассив)</div>
+          <div class="meta small-muted">Стоимость: 60 золота — бьёт каждые 1.2s</div>
+        </div>
+        <div><button class="btn small" id="buyAuto">Купить</button></div>
+      </div>
+
+      <div class="item">
+        <div>
+          <div style="font-weight:700">Капсула возрождения</div>
+          <div class="meta small-muted">Стоимость: 120 золота — при гибели герой воскреснет</div>
+        </div>
+        <div><button class="btn small" id="buyRev">Купить</button></div>
+      </div>
+
+      <hr style="opacity:0.06;margin:12px 0"/>
+
+      <div style="display:flex;gap:8px;flex-direction:column">
+        <button class="btn small" id="exportBtn" style="background:#06b6d4">💾 Сохранить прогресс</button>
+        <input type="file" id="importFile" style="display:none" accept=".json"/>
+        <button class="btn small" id="importBtn" style="background:#4ade80">📂 Загрузить прогресс</button>
+        <button class="btn small secondary" id="resetBtn" style="background:#ef4444">Reset всё</button>
+      </div>
+    </div>
+
+    <div class="stats" style="margin-top:14px">
+      <h3>Статистика</h3>
+      <div>Уровень подземелья: <b id="statFloor">1</b></div>
+      <div>Всего убито: <b id="statKills">0</b></div>
+      <div>Всего монет заработано: <b id="statGold">0</b></div>
+      <div>Лучший этаж: <b id="statBest">0</b></div>
+    </div>
+  </aside>
+</div>
+
+<!-- modal confirm -->
+<div class="modal" id="modalConfirm"><div class="box"><div id="modalText">Подтвердить?</div><div style="margin-top:12px;display:flex;gap:10px;justify-content:center"><button class="btn" id="modalYes">Да</button><button class="btn secondary" id="modalNo">Нет</button></div></div></div>
+
+<script>
+/* -----------------------
+   GAME STATE + STORAGE
+   ----------------------- */
+const STORAGE_KEY = 'dungeon_save_v1';
+let state = {
+  floor: 1,
+  hero: { maxHp: 20, hp: 20, dmg: 3 },
+  gold: 0,
+  kills: 0,
+  bestFloor: 0,
+  auto: false,
+  autoInterval: null,
+  items: { sword:false, armor:false, auto:false, rev:false },
+  totalGoldEarned: 0
+};
+
+function load(){
+  try{
+    const s = localStorage.getItem(STORAGE_KEY);
+    if(s){ Object.assign(state, JSON.parse(s)); log('Прогресс загружен'); }
+  }catch(e){ console.error(e) }
+}
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+/* -----------------------
+   MONSTER FACTORY
+   ----------------------- */
+function makeMonster(floor){
+  // монстр масштабируется с этажом: HP и dmg растут
+  const baseHp = Math.round(8 + floor * 2.5 + Math.random()*floor);
+  const baseDmg = Math.round(1 + floor * 0.4 + Math.random()* (floor*0.2));
+  const names = ['Слизь','Гоблин','Скелет','Вурдалак','Тёмный рыцарь','Огненный демон','Страж пустоты','Лич-ученый'];
+  const name = names[(floor-1) % names.length] + (floor>names.length ? ' ' + floor : '');
+  return { name, hp: baseHp, maxHp: baseHp, dmg: baseDmg };
+}
+
+/* -----------------------
+   UI helpers
+   ----------------------- */
+const el = id => document.getElementById(id);
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function log(text){
+  const box = el('log'); const p = document.createElement('div'); p.textContent = text;
+  box.prepend(p);
+  // keep recent 100
+  if(box.children.length>120) box.removeChild(box.lastChild);
+}
+
+/* -----------------------
+   GAME VARIABLES
+   ----------------------- */
+let monster = makeMonster(state.floor);
+load(); // override default with saved
+if(state.items.armor && state.hero.maxHp < 30){
+  // if armor was purchased earlier, ensure hp increased accordingly (compatibility)
+  state.hero.maxHp += 10;
+  state.hero.hp = Math.min(state.hero.hp, state.hero.maxHp);
+}
+updateUI();
+
+/* -----------------------
+   UI update function
+   ----------------------- */
+function updateUI(){
+  el('floor').textContent = state.floor;
+  el('heroHPText').textContent = `HP: ${state.hero.hp} / ${state.hero.maxHp}`;
+  el('heroDmg').textContent = state.hero.dmg;
+  el('gold').textContent = state.gold;
+  el('monsterName').textContent = monster.name;
+  el('monsterHPText').textContent = `HP: ${monster.hp} / ${monster.maxHp}`;
+  el('monsterDmg').textContent = monster.dmg;
+  el('statFloor').textContent = state.floor;
+  el('statKills').textContent = state.kills;
+  el('statGold').textContent = state.totalGoldEarned;
+  el('statBest').textContent = state.bestFloor;
+  el('bestFloor').textContent = state.bestFloor;
+
+  // bars
+  el('heroHP').style.width = (state.hero.hp / state.hero.maxHp * 100) + '%';
+  el('monsterHP').style.width = (monster.hp / monster.maxHp * 100) + '%';
+
+  // buttons state
+  el('buySword').disabled = state.items.sword || state.gold < 25;
+  el('buyArmor').disabled = state.items.armor || state.gold < 30;
+  el('buyAuto').disabled = state.items.auto || state.gold < 60;
+  el('buyRev').disabled = state.items.rev || state.gold < 120;
+  el('autoLabel').textContent = state.auto ? 'ON' : 'OFF';
+}
+function playClick(){ try{ document.getElementById('click').currentTime=0; }catch(e){} }
+
+/* -----------------------
+   COMBAT LOGIC
+   ----------------------- */
+function heroAttack(){
+  hitEffect('monsterBox');
+  const dmg = state.hero.dmg;
+  monster.hp = Math.max(0, monster.hp - dmg);
+  log(`Ты наносишь ${dmg} урона монстру (${monster.name})`);
+  updateUI();
+  if(monster.hp === 0) monsterDie();
+  else setTimeout(monsterAttack, 450); // монстр отвечает
+}
+
+function monsterAttack(){
+  hitEffect('heroBox');
+  const dmg = monster.dmg;
+  state.hero.hp = Math.max(0, state.hero.hp - dmg);
+  log(`Монстр наносит ${dmg} урона тебе`);
+  updateUI();
+  if(state.hero.hp === 0) heroDie();
+}
+
+function monsterDie(){
+  // reward scales with floor
+  const reward = Math.round(5 + state.floor * (1 + Math.random()*0.6));
+  state.gold += reward;
+  state.totalGoldEarned += reward;
+  state.kills += 1;
+  log(`Монстр побеждён! Получено ${reward} золота.`);
+  // advance floor
+  state.floor += 1;
+  if(state.floor > state.bestFloor) state.bestFloor = state.floor;
+  // spawn new stronger monster
+  monster = makeMonster(state.floor);
+  save();
+  updateUI();
+}
+
+/* -----------------------
+   HERO DEATH / RESURRECT
+   ----------------------- */
+function heroDie(){
+  log('Тебя повергли...');
+  if(state.items.rev){
+    // consume rev item
+    state.items.rev = false;
+    state.hero.hp = Math.max(1, Math.floor(state.hero.maxHp / 2));
+    log('Капсула возрождения активирована — ты воскрес!');
+    save();
+    updateUI();
+    return;
+  }
+  // on death, drop some gold penalty and reset floor
+  const lost = Math.floor(state.gold * 0.2);
+  state.gold = Math.max(0, state.gold - lost);
+  log(`Вы потеряли ${lost} золота и возвращены на первый этаж.`);
+  state.floor = 1;
+  monster = makeMonster(state.floor);
+  state.hero.hp = state.hero.maxHp;
+  save();
+  updateUI();
+}
+
+/* -----------------------
+   SHOP HANDLERS
+   ----------------------- */
+el('buySword').addEventListener('click', ()=>{ if(state.gold>=25 && !state.items.sword){ state.gold-=25; state.items.sword=true; state.hero.dmg += 2; log('Куплен Меч (+2 урона)'); save(); updateUI(); }});
+el('buyArmor').addEventListener('click', ()=>{ if(state.gold>=30 && !state.items.armor){ state.gold-=30; state.items.armor=true; state.hero.maxHp += 10; state.hero.hp = state.hero.maxHp; log('Куплена броня (+10 HP)'); save(); updateUI(); }});
+el('buyAuto').addEventListener('click', ()=>{ if(state.gold>=60 && !state.items.auto){ state.gold-=60; state.items.auto=true; startAuto(); log('Куплен Авто-удар'); save(); updateUI(); }});
+el('buyRev').addEventListener('click', ()=>{ if(state.gold>=120 && !state.items.rev){ state.gold-=120; state.items.rev=true; log('Куплена капсула возрождения'); save(); updateUI(); }});
+
+/* heal / attack / next / flee / auto toggle */
+el('healBtn').addEventListener('click', ()=>{
+  if(state.gold < 10){ log('Недостаточно золота для зелья'); return; }
+  state.gold -= 10; state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + Math.round(state.hero.maxHp*0.4));
+  log('Вы выпили зелье и восстановили здоровье');
+  save(); updateUI();
+});
+el('attackBtn').addEventListener('click', ()=>{ heroAttack(); save(); updateUI(); });
+el('nextBtn').addEventListener('click', ()=>{ monster = makeMonster(state.floor); log('Новый монстр появился'); updateUI(); });
+el('fleeBtn').addEventListener('click', ()=>{ log('Вы бежите — возвращение на 1 этаж'); state.floor = 1; monster = makeMonster(state.floor); state.hero.hp = state.hero.maxHp; save(); updateUI(); });
+el('autoBtn').addEventListener('click', ()=>{
+  state.auto = !state.auto;
+  if(state.auto) startAuto(); else stopAuto();
+  save(); updateUI();
+});
+
+/* auto attack */
+function startAuto(){
+  if(state.items.auto === false) return;
+  if(state.autoInterval) clearInterval(state.autoInterval);
+  state.auto = true;
+  state.autoInterval = setInterval(()=>{
+    if(state.hero.hp>0 && monster.hp>0) heroAttack();
+  }, 1200);
+}
+function stopAuto(){ if(state.autoInterval) clearInterval(state.autoInterval); state.autoInterval = null; state.auto=false; }
+
+/* -----------------------
+   HIT VISUALS (particles)
+   ----------------------- */
+function hitEffect(targetId){
+  const box = el(targetId);
+  box.classList.add('shake');
+  setTimeout(()=>box.classList.remove('shake'), 200);
+  // particles
+  for(let i=0;i<6;i++){
+    createParticle(box);
+  }
+}
+function createParticle(parent){
+  const p = document.createElement('div');
+  p.className = 'hit-particle';
+  const size = 6 + Math.random()*10;
+  p.style.width = p.style.height = size + 'px';
+  p.style.left = (parent.offsetWidth/2 + (Math.random()*80-40)) + 'px';
+  p.style.top = (parent.offsetHeight/2 + (Math.random()*60-30)) + 'px';
+  p.style.background = ['#ffd86b','#ff6b6b','#7c5cff','#06b6d4'][Math.floor(Math.random()*4)];
+  p.style.opacity = 0.95;
+  p.style.transition = 'transform 700ms ease-out, opacity 700ms';
+  parent.appendChild(p);
+  requestAnimationFrame(()=> {
+    p.style.transform = `translate(${(Math.random()*200-100)}px, ${150 + Math.random()*80}px) rotate(${Math.random()*360}deg)`;
+    p.style.opacity = 0;
+  });
+  setTimeout(()=>p.remove(), 850);
+}
+
+/* -----------------------
+   SAVE / RESET / IMPORT / EXPORT
+   ----------------------- */
+el('exportBtn').addEventListener('click', ()=>{
+  save();
+  const data = JSON.stringify(state, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'dungeon_save.json'; a.click();
+  URL.revokeObjectURL(url);
+});
+el('importBtn').addEventListener('click', ()=> el('importFile').click());
+el('importFile').addEventListener('change', (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader(); r.onload = evt => {
+    try{
+      const obj = JSON.parse(evt.target.result);
+      // naive restore
+      Object.assign(state, obj);
+      monster = makeMonster(state.floor);
+      save();
+      updateUI(); log('Прогресс импортирован');
+    }catch(err){ alert('Неверный файл'); }
+  }; r.readAsText(f);
+});
+el('resetBtn').addEventListener('click', ()=> openModal('Вы уверены, что хотите удалить весь прогресс?', ()=>{ localStorage.removeItem(STORAGE_KEY); state = { floor:1, hero:{maxHp:20,hp:20,dmg:3}, gold:0,kills:0,bestFloor:0, auto:false, items:{sword:false,armor:false,auto:false,rev:false}, totalGoldEarned:0 }; monster = makeMonster(1); save(); updateUI(); closeModal(); flashRed(); }));
+
+function flashRed(){
+  const d = document.createElement('div'); d.style.position='fixed'; d.style.inset='0'; d.style.background='rgba(255,0,0,0.6)'; d.style.zIndex='9998'; d.style.animation='flashAnim .6s ease-out'; document.body.appendChild(d);
+  setTimeout(()=>d.remove(),600);
+}
+
+/* -----------------------
+   MODAL UI
+   ----------------------- */
+const modal = el('modalConfirm'); function openModal(text, yesCb){ el('modalText').textContent = text; modal.style.display='flex'; el('modalYes').onclick = yesCb; el('modalNo').onclick = closeModal; }
+function openConfirm(message, cb){ openModal(message, cb); }
+function closeModal(){ modal.style.display='none'; }
+
+/* -----------------------
+   INITIALIZE
+   ----------------------- */
+function init(){
+  // if auto item bought, start auto automatically
+  if(state.items.auto) startAuto();
+  updateUI();
+  log('Добро пожаловать в Подземелье!');
+  save();
+}
+init();
+
+/* small helper: update save when window closed */
+window.addEventListener('beforeunload', save);
+
+</script>
+</body>
+</html>
